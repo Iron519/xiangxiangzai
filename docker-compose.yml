@@ -3,9 +3,9 @@ services:
     image: pgvector/pgvector:pg18
     container_name: PostgreSQL
     environment:
-      POSTGRES_USER: yutiexin
-      POSTGRES_PASSWORD: YTX519PGmm
-      POSTGRES_DB: my_agent
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      POSTGRES_DB: ${PG_DATABASE}
       POSTGRES_INITDB_ARGS: "-E UTF8"
       TZ: Asia/Shanghai
       PGTZ: Asia/Shanghai
@@ -14,7 +14,7 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U yutiexin -d my_agent"]
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d ${PG_DATABASE}"]
       interval: 10s
       timeout: 5s
       retries: 5
