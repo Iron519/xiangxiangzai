@@ -1,32 +1,46 @@
 #!/usr/bin/env bash
 # ============================================================
-# MyAgent 服务管理脚本（多 Worker uvicorn）
+# MyAgent 服务管理脚本 — 裸机部署版（不依赖 Docker）
 # 用法:
-#   ./run.sh {start|stop|restart|status} [workers]
+#   ./run_without_docker.sh {start|stop|restart|status} [workers]
 #   workers: worker 进程数，默认 4
 #
-# 服务: uvicorn 跑 app.app:app，监听 10.85.212.73:8091
-# 启动方式: venv uvicorn + setsid（脱离会话），stdout/stderr 写入 logs/myagent_stdout.log
+# 所有路径/端口均可通过环境变量覆盖，也可写入 .env 自动加载：
+#   APP_DIR       项目根目录        默认: 脚本所在目录的上级（即项目根）
+#   HOST          监听地址          默认: 0.0.0.0
+#   PORT          监听端口          默认: 8091
+#   VENV_DIR      虚拟环境目录      默认: ${APP_DIR}/../iron_venv，兜底 ${APP_DIR}/iron_venv
+#   WORKERS       默认 worker 数    默认: 4
+#
+# 服务: uvicorn 跑 app.app:app，setsid 脱离会话，stdout/stderr 写入 logs/myagent_stdout.log
 # PID 文件: logs/.run.pid 记录主进程（supervisor）PID
 # 注意:
 #   - 多 worker 模式必须用 uvicorn 命令行启动（app:app 字符串形式）。
-#   - 本脚本只管理本端口(8091)的实例：进程匹配同时校验 `--port 8091`，
-#     不会误杀 8091/8099 等其它端口上运行的同类服务。
+#   - 本脚本只管理本端口的实例：进程匹配同时校验 `--port ${PORT}`，
+#     不会误杀其它端口上运行的同类服务。
 # ============================================================
 set -u
 
-# ---- 配置 ----
-APP_DIR="/root/iron/MyAgent"
+# ---- 加载 .env（如果存在）----
+_PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -f "${_PROJECT_ROOT}/.env" ]; then
+    set -a
+    . "${_PROJECT_ROOT}/.env"
+    set +a
+fi
+
+# ---- 配置（全部支持环境变量覆盖）----
+APP_DIR="${APP_DIR:-$_PROJECT_ROOT}"
 APP_MODULE="app.app:app"
-HOST="10.85.212.73"
-PORT="8091"
-VENV_DIR="${APP_DIR}/../iron_venv"
+HOST="${HOST:-0.0.0.0}"
+PORT="${PORT:-8091}"
+VENV_DIR="${VENV_DIR:-${APP_DIR}/../iron_venv}"
 [ -x "${VENV_DIR}/bin/uvicorn" ] || VENV_DIR="${APP_DIR}/iron_venv"            # 兜底：venv 在项目内
 UVICORN="${VENV_DIR}/bin/uvicorn"
 PYTHON_BIN="${VENV_DIR}/bin/python"
 LOG_FILE="${APP_DIR}/logs/myagent_stdout.log"
 PID_FILE="${APP_DIR}/logs/.run.pid"
-DEFAULT_WORKERS=4
+DEFAULT_WORKERS="${WORKERS:-4}"
 
 cd "${APP_DIR}" || { echo "工作目录不存在: ${APP_DIR}"; exit 1; }
 
@@ -195,7 +209,10 @@ case "${1:-}" in
         echo "  stop        停止（按进程组停，连带所有 worker）"
         echo "  restart [N] 停止并重启"
         echo "  status      查看状态、worker 进程、端口"
-        echo "监听端口: ${PORT}（仅管理本端口实例，不影响 8091 等其它服务）"
+        echo "监听端口: ${PORT}（仅管理本端口实例，不影响其它端口服务）"
+        echo ""
+        echo "可通过环境变量或 .env 覆盖默认配置:"
+        echo "  APP_DIR=${APP_DIR}  HOST=${HOST}  PORT=${PORT}  VENV_DIR=${VENV_DIR}  WORKERS=${DEFAULT_WORKERS}"
         exit 1
         ;;
 esac
